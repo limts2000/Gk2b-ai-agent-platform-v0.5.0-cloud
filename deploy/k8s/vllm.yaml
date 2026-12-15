@@ -1,0 +1,70 @@
+# LLM inference tier - GPU node pool only. Size after a load test with real prompt/output lengths.
+# Model routing: 14B for routing/catalog, 32B main, 70B only for complex synthesis
+# (add one Deployment+Service per model; the API picks LLM_MODEL_SMALL / LLM_MODEL_MAIN).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: vllm-models, namespace: gk2b-ai}
+spec:
+  accessModes: [ReadOnlyMany]            # import weights once through the approved transfer procedure
+  resources: {requests: {storage: 200Gi}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: vllm-main, namespace: gk2b-ai, labels: {app: vllm-main}}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}             # a GPU cannot be shared by old + new pod during a rollout
+  selector: {matchLabels: {app: vllm-main}}
+  template:
+    metadata: {labels: {app: vllm-main}}
+    spec:
+      automountServiceAccountToken: false
+      nodeSelector: {accelerator: nvidia-h100}
+      tolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]
+      containers:
+        - name: vllm
+          image: vllm/vllm-openai:<PINNED_TAG>      # pin a tested tag or digest; never :latest
+          args:
+            - --model=/models/Qwen2.5-32B-Instruct   # local weights: no outbound download at start
+            - --served-model-name=Qwen/Qwen2.5-32B-Instruct
+            - --quantization=fp8
+            - --max-num-seqs=128
+            - --max-model-len=16384
+            - --enable-prefix-caching
+          ports: [{name: http, containerPort: 8000}]
+          resources:
+            limits: {nvidia.com/gpu: 2}
+          startupProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+            failureThreshold: 90               # model load can take several minutes
+          readinessProbe:
+            httpGet: {path: /health, port: http}
+            periodSeconds: 10
+          volumeMounts:
+            - {name: models, mountPath: /models, readOnly: true}
+            - {name: shm, mountPath: /dev/shm}
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: vllm-models, readOnly: true}
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 16Gi}
+---
+# The API reaches the model through this Service (LLM_BASE_URL=http://vllm.gk2b-ai.svc.cluster.local:8000/v1).
+# The previous manifests had no Service, so the name the API was configured with never resolved.
+apiVersion: v1
+kind: Service
+metadata: {name: vllm, namespace: gk2b-ai}
+spec:
+  selector: {app: vllm-main}
+  ports: [{name: http, port: 8000, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: vllm-ingress-from-api, namespace: gk2b-ai}
+spec:
+  podSelector: {matchLabels: {app: vllm-main}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: agent-api}}}]
+      ports: [{protocol: TCP, port: 8000}]

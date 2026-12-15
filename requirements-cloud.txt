@@ -1,0 +1,4 @@
+# Cloud image dependencies (the HTTP server itself is standard-library only).
+# Only what the app imports: PostgreSQL driver + connection pool.
+# Verified with these exact versions (tests/test_cloud.py::test_postgres_backend).
+psycopg[binary,pool]==3.3.10

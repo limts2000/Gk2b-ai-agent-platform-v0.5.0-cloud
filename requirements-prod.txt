@@ -1,0 +1,15 @@
+# NOT used by the current image. Reserved for the next phase when the stdlib
+# server is replaced by FastAPI/LangGraph/MCP and real NetCDF analysis.
+# Do not install these into the cloud image until the code imports them -
+# every unused package is extra attack surface and image size.
+# See requirements-cloud.txt for what the app actually needs today.
+fastapi
+uvicorn[standard]
+langgraph
+mcp
+httpx
+xarray
+netCDF4
+numpy
+qdrant-client
+prometheus-client

@@ -1,0 +1,317 @@
+# GK-2B AI Agent platform - application tier (v0.5.0)
+# Apply order: namespace/config/secret -> this file -> vllm.yaml
+# Replace every value marked CHANGE_ME / <...> before applying.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: gk2b-ai
+  labels:
+    pod-security.kubernetes.io/enforce: baseline   # vLLM image runs as root -> baseline
+    pod-security.kubernetes.io/audit: restricted   # app pods already satisfy 'restricted'
+    pod-security.kubernetes.io/warn: restricted
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: agent-api, namespace: gk2b-ai}
+automountServiceAccountToken: false   # the app never talks to the Kubernetes API
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: gk2b-config, namespace: gk2b-ai}
+data:
+  GK2B_ENV: "cloud"
+  PORT: "8080"
+  GK2B_TRUSTED_PROXIES: "1"          # one hop: the Ingress/LB that appends X-Forwarded-For
+  GK2B_ALLOW_ANONYMOUS: "true"
+  GK2B_MAX_INFLIGHT: "64"
+  GK2B_TILE_RPM: "600"
+  GK2B_SHUTDOWN_DELAY: "5"
+  GK2B_RETENTION_DAYS: "365"
+  GK2B_MODEL_REGISTRY: "/app/data/model_registry.json"
+  VWORLD_LAYER: "gray"
+  OPENDAP_BASE_URL: "https://www.nosc.go.kr/opendap"
+  # LLM stays off until the vLLM tier is deployed and the evaluation gate has passed.
+  LLM_ENABLED: "false"
+  LLM_BASE_URL: "http://vllm.gk2b-ai.svc.cluster.local:8000/v1"
+  LLM_MODEL_MAIN: "Qwen/Qwen2.5-32B-Instruct"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: agent-api, namespace: gk2b-ai, labels: {app: agent-api}}
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}
+  selector: {matchLabels: {app: agent-api}}
+  template:
+    metadata:
+      labels: {app: agent-api}
+      annotations:
+        prometheus.io/scrape: "false"   # /metrics needs an admin token: use a ServiceMonitor with bearerTokenSecret
+    spec:
+      serviceAccountName: agent-api
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 40   # > GK2B_SHUTDOWN_DELAY + request timeout (15 s)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: topology.kubernetes.io/zone
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: {app: agent-api}}
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector: {matchLabels: {app: agent-api}}
+      containers:
+        - name: api
+          image: registry.example.kr/gk2b/agent-api:0.5.0   # CSAP cloud registry; pin by digest in prod
+          imagePullPolicy: IfNotPresent
+          command: ["python", "app/server.py"]
+          ports: [{name: http, containerPort: 8080}]
+          envFrom:
+            - configMapRef: {name: gk2b-config}
+            - secretRef: {name: gk2b-secrets}
+          resources:
+            # The stdlib API is I/O bound; re-size after the load test (scripts/load_test.py).
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: "1", memory: 1Gi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          startupProbe:
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:               # DB reachable and not draining
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+          livenessProbe:                # process alive; does NOT depend on the DB
+            httpGet: {path: /healthz, port: http}
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - {name: data, mountPath: /app/data}   # tile cache (per pod, disposable)
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: data
+          emptyDir: {sizeLimit: 2Gi}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: agent-api, namespace: gk2b-ai}
+spec:
+  selector: {app: agent-api}
+  ports: [{name: http, port: 80, targetPort: http}]
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: agent-api
+  namespace: gk2b-ai
+  annotations:
+    # Controller-specific examples (ingress-nginx). Use the CSAP cloud LB/WAF equivalents otherwise.
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "16k"
+    nginx.ingress.kubernetes.io/limit-rps: "20"            # global per-IP guard; app limits are per user
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "30"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["gk2b.example.kr"]
+      secretName: gk2b-tls
+  rules:
+    - host: gk2b.example.kr
+      http:
+        paths:
+          - {path: /, pathType: Prefix, backend: {service: {name: agent-api, port: {name: http}}}}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata: {name: agent-api, namespace: gk2b-ai}
+spec:
+  scaleTargetRef: {apiVersion: apps/v1, kind: Deployment, name: agent-api}
+  minReplicas: 3
+  maxReplicas: 12
+  metrics:
+    - type: Resource
+      resource: {name: cpu, target: {type: Utilization, averageUtilization: 65}}
+  behavior:
+    scaleDown: {stabilizationWindowSeconds: 300}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata: {name: agent-api, namespace: gk2b-ai}
+spec:
+  maxUnavailable: 1
+  selector: {matchLabels: {app: agent-api}}
+---
+# ---------------------------------------------------------------- network policies
+# Default deny, then open only the paths the architecture needs.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: default-deny-all, namespace: gk2b-ai}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: agent-api-ingress, namespace: gk2b-ai}
+spec:
+  podSelector: {matchLabels: {app: agent-api}}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: ingress-nginx}}
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: monitoring}}
+      ports: [{protocol: TCP, port: 8080}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: agent-api-egress, namespace: gk2b-ai}
+spec:
+  podSelector: {matchLabels: {app: agent-api}}
+  policyTypes: [Egress]
+  egress:
+    - to:                                  # DNS
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to: [{podSelector: {matchLabels: {app: vllm-main}}}]      # LLM tier
+      ports: [{protocol: TCP, port: 8000}]
+    - to: [{podSelector: {matchLabels: {app: qdrant}}}]         # RAG (when deployed)
+      ports: [{protocol: TCP, port: 6333}]
+    - to: [{ipBlock: {cidr: 10.0.0.0/16}}]                      # CHANGE_ME: managed PostgreSQL subnet
+      ports: [{protocol: TCP, port: 5432}]
+    - to:                                  # VWorld + NOSC over HTTPS only
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+      ports: [{protocol: TCP, port: 443}]
+---
+# Retention job: DNS + the database only.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: stats-retention-egress, namespace: gk2b-ai}
+spec:
+  podSelector: {matchLabels: {app: stats-retention}}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}}
+      ports: [{protocol: UDP, port: 53}, {protocol: TCP, port: 53}]
+    - to: [{ipBlock: {cidr: 10.0.0.0/16}}]                      # CHANGE_ME: managed PostgreSQL subnet
+      ports: [{protocol: TCP, port: 5432}]
+---
+# Analysis sandbox (LLM-generated code): no network at all, ever.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: sandbox-deny-all, namespace: gk2b-ai}
+spec:
+  podSelector: {matchLabels: {app: analysis-sandbox}}
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress: []          # data arrives as a pre-signed subset object mounted read-only
+---
+# ---------------------------------------------------------------- batch jobs
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: {name: model-registry, namespace: gk2b-ai}
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: {requests: {storage: 1Gi}}
+---
+# Monthly model update: 1st of every month 02:00 KST. A candidate only becomes
+# active after the evaluation gate AND an operator approval (--approve).
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: model-monthly-update, namespace: gk2b-ai}
+spec:
+  schedule: "0 2 1 * *"
+  timeZone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 21600
+      template:
+        metadata: {labels: {app: model-updater}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            fsGroup: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: updater
+              image: registry.example.kr/gk2b/agent-api:0.5.0
+              command: ["python", "app/model_update.py"]
+              args: ["--eval-json=/data/eval/latest.json"]    # add --approve only in the operator-run promotion job
+              env:
+                - {name: GK2B_MODEL_REGISTRY, value: /data/model_registry.json}
+              resources:
+                requests: {cpu: 250m, memory: 256Mi}
+                limits: {cpu: "1", memory: 1Gi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts: [{name: registry, mountPath: /data}]
+          volumes:
+            - name: registry
+              persistentVolumeClaim: {claimName: model-registry}
+---
+# Personal-data retention: delete per-user usage rows older than GK2B_RETENTION_DAYS.
+apiVersion: batch/v1
+kind: CronJob
+metadata: {name: stats-retention, namespace: gk2b-ai}
+spec:
+  schedule: "30 3 * * *"
+  timeZone: Asia/Seoul
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata: {labels: {app: stats-retention}}
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: purge
+              image: registry.example.kr/gk2b/agent-api:0.5.0
+              command: ["python", "scripts/purge_stats.py"]
+              envFrom:
+                - configMapRef: {name: gk2b-config}
+                - secretRef: {name: gk2b-secrets}
+              resources:
+                requests: {cpu: 100m, memory: 128Mi}
+                limits: {cpu: 500m, memory: 256Mi}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: {drop: ["ALL"]}
+              volumeMounts: [{name: tmp, mountPath: /tmp}]
+          volumes:
+            - name: tmp
+              emptyDir: {sizeLimit: 16Mi}

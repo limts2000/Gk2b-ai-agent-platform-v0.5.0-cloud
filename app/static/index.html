@@ -1,0 +1,624 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>천리안위성 2B호 AI Agent 플랫폼</title>
+<style>
+  :root{
+    --bg:#07111f; --panel:#0d1d31; --panel2:#10263f; --line:#21415f;
+    --text:#edf6ff; --muted:#a9bfd4; --accent:#35c4dc; --accent2:#57e6a9;
+    --warn:#ffd166; --danger:#ff8fa3; --radius:18px;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI","Malgun Gothic",sans-serif;
+    background:radial-gradient(1000px 600px at 80% -10%,#16456b 0,transparent 55%),
+               radial-gradient(800px 500px at 0 110%,#0b3b3a 0,transparent 50%),var(--bg);
+    color:var(--text);line-height:1.55}
+  header{max-width:1240px;margin:0 auto;padding:34px 22px 18px;display:flex;gap:20px;
+    align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+  h1{font-size:clamp(28px,4vw,44px);line-height:1.15;margin:0 0 8px;letter-spacing:-.03em}
+  h2{font-size:19px;margin:0 0 14px} h3{font-size:15px;margin:18px 0 8px;color:#cfe9ff}
+  .subtitle{color:var(--muted);margin:0;max-width:760px}
+  .pill{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);
+    background:rgba(16,38,63,.85);border-radius:999px;padding:8px 13px;color:var(--muted);font-size:14px}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--warn)}
+  .dot.ok{background:var(--accent2)} .dot.bad{background:var(--danger)}
+  main{max-width:1240px;margin:0 auto;padding:8px 22px 42px;display:grid;
+    grid-template-columns:minmax(0,1.65fr) minmax(300px,.85fr);gap:20px}
+  .card{background:linear-gradient(180deg,rgba(16,38,63,.96),rgba(13,29,49,.96));
+    border:1px solid var(--line);border-radius:var(--radius);padding:22px;
+    box-shadow:0 18px 50px rgba(0,0,0,.25);margin-bottom:20px}
+  .notice{border:1px solid rgba(255,209,102,.45);background:rgba(255,209,102,.09);
+    color:#ffe7a8;border-radius:14px;padding:13px 15px;font-size:14px;margin-bottom:18px}
+  label{font-size:14px;color:var(--muted);display:block;margin-bottom:7px}
+  .controls{display:grid;grid-template-columns:190px 1fr auto;gap:12px;align-items:end}
+  [hidden]{display:none!important}
+  select,textarea,input[type=password]{width:100%;border:1px solid var(--line);background:#081827;color:var(--text);
+    border-radius:12px;padding:12px 13px;font:inherit;outline:none}
+  textarea{min-height:52px;resize:vertical}
+  select:focus,textarea:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(53,196,220,.18)}
+  button{border:0;border-radius:12px;padding:13px 19px;font:inherit;font-weight:700;cursor:pointer;
+    background:linear-gradient(135deg,var(--accent),#2589d8);color:#03131d}
+  button:hover{filter:brightness(1.08)} button:disabled{opacity:.55;cursor:wait}
+  .examples{display:flex;flex-wrap:wrap;gap:9px;margin-top:14px}
+  .examples button{background:#122d49;color:#d8efff;border:1px solid var(--line);
+    padding:8px 12px;border-radius:999px;font-size:14px;font-weight:600}
+  #answer{font-size:17px;white-space:pre-wrap}
+  .muted{color:var(--muted)} .small{font-size:13px;color:var(--muted)}
+  .meta{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+  .tag{border:1px solid var(--line);border-radius:999px;padding:4px 10px;color:#cfe9ff;font-size:13px}
+  .viz{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+  .vizbox{border:1px solid var(--line);border-radius:14px;padding:15px;background:rgba(8,24,39,.65);min-height:210px}
+  canvas{width:100%;height:auto;display:block;border-radius:10px;background:#081827}
+  svg{width:100%;height:auto;display:block}
+  ol.trace{margin:8px 0 0;padding-left:22px;color:#d8efff}
+  ol.trace li{margin:7px 0}.trace span{color:var(--muted)}
+  .product{border:1px solid var(--line);border-radius:13px;padding:13px 14px;margin:10px 0;background:rgba(8,24,39,.55)}
+  .product b{color:#fff}.code{color:var(--accent);font-weight:800;font-size:13px;margin-left:6px}
+  details{margin-top:16px;border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  pre{white-space:pre-wrap;word-break:break-word;color:#cfe9ff;font-size:13px}
+  .arch{margin:0;padding-left:19px;color:var(--muted)} .arch li{margin:9px 0}
+  .stats-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+  .stat{border:1px solid var(--line);border-radius:13px;padding:12px;background:rgba(8,24,39,.55)}
+  .stat b{display:block;font-size:23px;line-height:1.15;color:#fff}
+  .stat span{font-size:12px;color:var(--muted)}
+  .stat-row{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px solid rgba(33,65,95,.65);font-size:13px}
+  .stat-row span{color:var(--muted)}
+  footer{max-width:1240px;margin:0 auto;padding:0 22px 34px;color:var(--muted);font-size:13px}
+  @media(max-width:900px){main{grid-template-columns:1fr}.controls{grid-template-columns:1fr}.viz{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>천리안위성 2B호 AI Agent</h1>
+    <p class="subtitle">GOCI-II 해양위성정보를 자연어로 탐색하는 AI Agent 플랫폼입니다.
+      설치 패키지 없이 Python 표준 라이브러리만으로 실행됩니다.</p>
+  </div>
+  <div class="pill"><span id="statusDot" class="dot"></span><span id="statusText">서버 확인 중…</span></div>
+</header>
+
+<main>
+  <section>
+    <div class="card">
+      <div class="notice"><strong>현재 범위:</strong> 실제 LLM이나 NOSC 실시간 데이터에는 아직 연결되지 않았습니다.
+        SST 월평균은 사전계산값을 사용하고, 그 밖의 산출물별 시계열과 격자 지도는 UI 검증용 <strong>데모 합성값</strong>입니다.
+        배경지도는 브이월드 백지도(로컬 타일 캐시)를 우선 사용하고, 인증키가 없으면 동아시아 단순 해안선으로 표시합니다.</div>
+      <h2>Agent에게 질문하기</h2>
+      <div class="controls">
+        <div>
+          <label for="tenant">사용자 유형</label>
+          <div id="tenantFixed" class="small" hidden></div>
+          <select id="tenant">
+            <option value="public">일반 국민 · 20 RPM</option>
+            <option value="researcher" selected>연구자 · 60 RPM</option>
+            <option value="agency">유관기관 · 120 RPM</option>
+          </select>
+          <div id="keyRow" hidden>
+            <label for="apiKey">API 키 (선택)</label>
+            <input id="apiKey" type="password" autocomplete="off" placeholder="연구자·유관기관 키">
+          </div>
+        </div>
+        <div>
+          <label for="message">질문</label>
+          <textarea id="message" maxlength="2000">2026년 남해 SST 월평균 분석해줘</textarea>
+        </div>
+        <button id="send" type="button">실행</button>
+      </div>
+      <div class="examples" aria-label="예시 질문">
+        <button type="button" data-q="2026년 남해 SST 월평균 분석해줘">남해 SST 월평균</button>
+        <button type="button" data-q="남해 엽록소-a 월별 시계열 분석해줘">남해 엽록소-a</button>
+        <button type="button" data-q="서해 총부유물질 월별 시계열 분석해줘">서해 총부유물질</button>
+        <button type="button" data-q="제주 괭생이모자반 월별 변화 분석해줘">제주 괭생이모자반</button>
+        <button type="button" data-q="동해 해무 월별 변화 분석해줘">동해 해무</button>
+        <button type="button" data-q="남해 적조 지수 월별 변화 분석해줘">남해 적조 지수</button>
+      </div>
+    </div>
+
+    <div class="card" id="resultCard">
+      <h2>실행 결과</h2>
+      <div id="answer" class="muted">질문을 실행하면 Agent의 답변과 도구 실행 과정이 여기에 표시됩니다.</div>
+      <div id="meta" class="meta"></div>
+      <div class="viz">
+        <div class="vizbox">
+          <h3 id="chartTitle">산출물별 시계열 변화</h3>
+          <div id="chart"><p class="small">질문을 실행하면 선택된 산출물과 지역에 맞는 제목·단위·월별 변화 차트가 표시됩니다.</p></div>
+        </div>
+        <div class="vizbox">
+          <h3 id="mapTitle">브이월드 백지도 · 동아시아 데모 격자</h3>
+          <canvas id="grid" width="640" height="640" aria-label="동아시아 배경지도 데모 격자"></canvas>
+          <p id="mapNote" class="small">동아시아 20–53°N, 117–150°E · 격자는 실제 관측값이 아닙니다.</p>
+        </div>
+      </div>
+      <h3>Agent 실행 추적</h3>
+      <ol id="trace" class="trace"><li class="muted">아직 실행 기록이 없습니다.</li></ol>
+      <h3>관련 산출물</h3>
+      <div id="products"><p class="small">실행 후 관련 GOCI-II 산출물이 표시됩니다.</p></div>
+      <details>
+        <summary>데이터 접근 템플릿과 출처</summary>
+        <pre id="opendap">실행 후 표시됩니다.</pre>
+        <p id="citations" class="small"></p>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>배경지도 상세 · 브이월드 백지도</h2>
+      <p class="muted">대한민국을 중심으로 위도 20–53°N, 경도 117–150°E 동아시아 전역을 표시합니다.
+        브이월드 백지도 WMTS 타일을 로컬 서버가 캐시해 배경으로 깔고 해양 데모 격자를 겹쳐 표출합니다.
+        인증키가 없거나 오프라인이면 단순 해안선 배경지도로 자동 전환됩니다. 원본 격자 규격은 0.01° 간격
+        3301×3301이며, 격자값은 데모용입니다.</p>
+      <p id="basemapStatus" class="small">배경지도 설정 확인 중…</p>
+      <canvas id="eastAsia" width="720" height="720" aria-label="동아시아 배경지도 상세"></canvas>
+      <p id="eastStats" class="small">불러오는 중…</p>
+    </div>
+  </section>
+
+  <aside>
+    <div class="card">
+      <h2>플랫폼 사용자 통계</h2>
+      <p class="small">로컬 SQLite 통계 DB에 기록됩니다. 원문 질의는 저장하지 않고 해시·길이만 저장합니다.</p>
+      <div id="statsPanel"><p class="small">불러오는 중…</p></div>
+      <button id="refreshStats" type="button" style="width:100%">통계 새로고침</button>
+    </div>
+    <div class="card">
+      <h2>GOCI-II 산출물 카탈로그</h2>
+      <div id="catalog"><p class="small">불러오는 중…</p></div>
+    </div>
+    <div class="card">
+      <h2>플랫폼 구조</h2>
+      <ul id="architecture" class="arch"><li>불러오는 중…</li></ul>
+      <p id="sizing" class="small"></p>
+    </div>
+    <div class="card">
+      <h2>로컬 API</h2>
+      <p class="small">브라우저 주소 뒤에 붙여 확인할 수 있습니다.</p>
+      <pre>GET  /health
+GET  /api/catalog
+GET  /api/architecture
+GET  /api/demo/east-asia-grid
+GET  /api/basemap/config
+GET  /api/basemap/vworld/gray/{z}/{y}/{x}.png
+GET  /api/stats/summary?days=30
+POST /api/chat</pre>
+    </div>
+  </aside>
+</main>
+<footer>GK-2B AI Agent 플랫폼 · 기본 접속 주소 http://127.0.0.1:8080 · 종료는 실행 창에서 Ctrl+C</footer>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function color(v){
+  v = Math.max(0, Math.min(1, Number(v) || 0));
+  const stops = [[8,47,95],[0,119,182],[0,180,160],[87,230,169],[255,209,102]];
+  const x = v * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), t = x - i;
+  const c = stops[i].map((a,j)=>Math.round(a + (stops[i+1][j]-a)*t));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+let hasResult = false;
+let basemapConfig = null;
+let lastGridData = null;
+let lastDetailData = null;
+const tileImageCache = new Map();
+function anonymousId(key, prefix){
+  let value = localStorage.getItem(key);
+  if(!value){
+    value = prefix + "-" + (crypto.randomUUID ? crypto.randomUUID() : Date.now()+"-"+Math.random().toString(16).slice(2));
+    localStorage.setItem(key, value);
+  }
+  return value;
+}
+const userId = anonymousId("gk2b-user-id", "anon");
+const sessionId = anonymousId("gk2b-session-id", "session");
+// Cloud mode: identity comes from a server-verified API key (kept only for this
+// browser tab in sessionStorage), never from a tenant value the page sends.
+function currentKey(){ try{ return sessionStorage.getItem("gk2b-api-key") || ""; }catch(e){ return ""; } }
+function authHeaders(extra){
+  const h = Object.assign({}, extra || {});
+  const k = currentKey();
+  if(k) h["Authorization"] = "Bearer " + k;
+  return h;
+}
+let me = {env:"local", tenant_selectable:true};
+async function loadMe(){
+  try{
+    const r = await fetch("/api/me", {headers: authHeaders()});
+    if(r.status === 401){
+      try{ sessionStorage.removeItem("gk2b-api-key"); }catch(e){}
+      $("apiKey").value = "";
+      $("tenantFixed").hidden = false;
+      $("tenantFixed").textContent = "API 키가 올바르지 않아 일반 국민 등급으로 이용합니다.";
+      return loadMeAnonymous();
+    }
+    me = await r.json();
+  }catch(e){ return; }
+  applyMe();
+}
+async function loadMeAnonymous(){
+  try{ me = await (await fetch("/api/me")).json(); }catch(e){ return; }
+  applyMe(true);
+}
+function applyMe(keepNote){
+  const cloud = me.env === "cloud";
+  $("keyRow").hidden = !cloud;
+  $("tenant").hidden = cloud;
+  $("tenantFixed").hidden = !cloud;
+  if(cloud && !keepNote){
+    $("tenantFixed").textContent = `${me.tenant_label} · 분당 ${me.limits.rpm}회 · 일 ${me.limits.daily_quota.toLocaleString()}회` +
+      (me.authenticated ? " (인증됨)" : "");
+  }
+}
+function mercatorY(lat){
+  const rad = Math.max(-85, Math.min(85, lat)) * Math.PI / 180;
+  return Math.log(Math.tan(Math.PI/4 + rad/2));
+}
+function loadTileImage(url){
+  if(tileImageCache.has(url)) return tileImageCache.get(url);
+  const promise = new Promise(resolve=>{
+    const img = new Image();
+    img.onload = ()=>resolve(img);
+    img.onerror = ()=>resolve(null);
+    img.src = url;
+  });
+  tileImageCache.set(url, promise);
+  return promise;
+}
+async function loadVworldTiles(extent){
+  if(!basemapConfig || !basemapConfig.configured) return [];
+  const z = 6, n = 2 ** z;
+  const [lat0, lat1] = extent.lat, [lon0, lon1] = extent.lon;
+  const tx0 = Math.max(0, Math.floor((lon0 + 180) / 360 * n));
+  const tx1 = Math.min(n - 1, Math.floor((lon1 + 180) / 360 * n));
+  const tileY = (lat) => Math.floor((1 - mercatorY(lat) / Math.PI) / 2 * n);
+  const ty0 = Math.max(0, tileY(lat1));
+  const ty1 = Math.min(n - 1, tileY(lat0));
+  const jobs = [];
+  for(let ty=ty0; ty<=ty1; ty++) for(let tx=tx0; tx<=tx1; tx++){
+    const url = `/api/basemap/vworld/${basemapConfig.layer}/${z}/${ty}/${tx}.png`;
+    jobs.push(loadTileImage(url).then(img=>({img, tx, ty, z, n})));
+  }
+  const tiles = await Promise.all(jobs);
+  const loaded = tiles.filter(t=>t.img);
+  return loaded.length >= Math.ceil(tiles.length / 2) ? loaded : [];
+}
+async function drawEastAsiaMap(canvas, data){
+  const token = (canvas._drawToken || 0) + 1;
+  canvas._drawToken = token;
+  const extent = data.map_extent || (data.spec && {lat:data.spec.lat, lon:data.spec.lon}) ||
+    {lat:[20,53], lon:[117,150]};
+  const tiles = await loadVworldTiles(extent);
+  if(canvas._drawToken !== token) return;
+  const useVworld = tiles.length > 0;
+
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const left = 56, right = 16, top = 16, bottom = 44;
+  const plotW = W - left - right, plotH = H - top - bottom;
+  const [lat0, lat1] = extent.lat, [lon0, lon1] = extent.lon;
+  const my0 = mercatorY(lat0), my1 = mercatorY(lat1);
+  const x = (lon) => left + (lon - lon0) / (lon1 - lon0) * plotW;
+  const y = (lat) => top + (my1 - mercatorY(lat)) / (my1 - my0) * plotH;
+
+  ctx.clearRect(0,0,W,H);
+  ctx.fillStyle = useVworld ? "#e8eef2" : "#071827";
+  ctx.fillRect(0,0,W,H);
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(left, top, plotW, plotH); ctx.clip();
+
+  if(useVworld){
+    tiles.forEach(({img, tx, ty, n})=>{
+      const tileLon0 = tx / n * 360 - 180;
+      const tileLon1 = (tx + 1) / n * 360 - 180;
+      const tileLat1 = Math.atan(Math.sinh(Math.PI * (1 - 2 * ty / n))) * 180 / Math.PI;
+      const tileLat0 = Math.atan(Math.sinh(Math.PI * (1 - 2 * (ty + 1) / n))) * 180 / Math.PI;
+      ctx.drawImage(img, x(tileLon0), y(tileLat1),
+        x(tileLon1) - x(tileLon0), y(tileLat0) - y(tileLat1));
+    });
+  }
+
+  // Ocean demo grid cells (semi-transparent over the white basemap).
+  const grid = data.grid || [];
+  if(grid.length && grid[0].length){
+    const rows = grid.length, cols = grid[0].length;
+    ctx.save();
+    if(useVworld) ctx.globalAlpha = 0.58;
+    grid.forEach((row,i)=>{
+      const cellLat1 = lat1 - i * (lat1 - lat0) / rows;
+      const cellLat0 = lat1 - (i + 1) * (lat1 - lat0) / rows;
+      row.forEach((v,j)=>{
+        if(v === null) return;
+        const cellLon0 = lon0 + j * (lon1 - lon0) / cols;
+        const cellLon1 = lon0 + (j + 1) * (lon1 - lon0) / cols;
+        ctx.fillStyle = color(v);
+        ctx.fillRect(x(cellLon0), y(cellLat1),
+          Math.ceil(x(cellLon1) - x(cellLon0)), Math.ceil(y(cellLat0) - y(cellLat1)));
+      });
+    });
+    ctx.restore();
+  }
+
+  // Simplified coastline: filled land only in fallback mode; over VWorld it
+  // is just a subtle outline so the white basemap stays visible.
+  (data.map_land_polygons || []).forEach(poly=>{
+    if(!poly.length) return;
+    ctx.beginPath();
+    poly.forEach(([lon,lat],i)=>{
+      if(i===0) ctx.moveTo(x(lon), y(lat)); else ctx.lineTo(x(lon), y(lat));
+    });
+    ctx.closePath();
+    if(!useVworld){
+      ctx.fillStyle = "rgba(43,63,85,.97)";
+      ctx.fill();
+    }
+    ctx.strokeStyle = useVworld ? "rgba(80,100,120,.55)" : "#a9c6dc";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  });
+  ctx.restore();
+
+  // Graticule and coordinate labels.
+  ctx.save();
+  ctx.strokeStyle = useVworld ? "rgba(70,90,110,.28)" : "rgba(255,255,255,.16)";
+  ctx.fillStyle = useVworld ? "#43566a" : "#a9bfd4";
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4,5]);
+  ctx.font = "12px system-ui, sans-serif";
+  for(let lon=Math.ceil(lon0/5)*5; lon<=lon1; lon+=5){
+    ctx.beginPath(); ctx.moveTo(x(lon),top); ctx.lineTo(x(lon),top+plotH); ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.fillText(`${lon}°E`, x(lon), H-18);
+  }
+  for(let lat=Math.ceil(lat0/5)*5; lat<=lat1; lat+=5){
+    ctx.beginPath(); ctx.moveTo(left,y(lat)); ctx.lineTo(left+plotW,y(lat)); ctx.stroke();
+    ctx.textAlign = "right";
+    ctx.fillText(`${lat}°N`, left-8, y(lat)+4);
+  }
+  ctx.restore();
+
+  // Place labels.
+  ctx.save();
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  (data.map_labels || []).forEach(label=>{
+    const fontSize = label.kind === "land" ? 15 : 13;
+    ctx.font = `${label.kind === "land" ? "700" : "600"} ${fontSize}px system-ui, "Malgun Gothic", sans-serif`;
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = useVworld ? "rgba(255,255,255,.85)" : "rgba(7,17,31,.82)";
+    ctx.strokeText(label.text, x(label.lon), y(label.lat));
+    ctx.fillStyle = useVworld
+      ? (label.kind === "land" ? "#26384c" : "#0b5d7d")
+      : (label.kind === "land" ? "#edf6ff" : "#bfe9ff");
+    ctx.fillText(label.text, x(label.lon), y(label.lat));
+  });
+  ctx.restore();
+
+  // Selected analysis region.
+  const box = data.map_region_box;
+  if(box){
+    const bx = x(box.lon[0]), by = y(box.lat[1]);
+    const bw = x(box.lon[1]) - bx, bh = y(box.lat[0]) - by;
+    ctx.save();
+    ctx.strokeStyle = useVworld ? "#d97706" : "#ffd166";
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8,5]);
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.setLineDash([]);
+    ctx.font = "700 13px system-ui, sans-serif";
+    const label = `${box.name} 선택 영역`;
+    const tw = ctx.measureText(label).width + 14;
+    const lx = Math.min(Math.max(bx, left), left + plotW - tw);
+    const ly = Math.max(top, by - 24);
+    ctx.fillStyle = "rgba(7,17,31,.88)";
+    ctx.fillRect(lx, ly, tw, 21);
+    ctx.fillStyle = "#ffd166";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, lx + 7, ly + 11);
+    ctx.restore();
+  }
+
+  if(useVworld){
+    ctx.save();
+    ctx.font = "11px system-ui, sans-serif";
+    const credit = basemapConfig.attribution || "공간정보 오픈플랫폼(브이월드)";
+    const tw = ctx.measureText(credit).width + 12;
+    ctx.fillStyle = "rgba(255,255,255,.88)";
+    ctx.fillRect(left + plotW - tw, top + plotH - 20, tw, 20);
+    ctx.fillStyle = "#43566a";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
+    ctx.fillText(credit, left + plotW - tw + 6, top + plotH - 10);
+    ctx.restore();
+  }
+
+  ctx.strokeStyle = "#21415f";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(left, top, plotW, plotH);
+}
+function productHtml(p){
+  return `<div class="product"><b>${esc(p.name)}</b><span class="code">${esc(p.code)}</span>
+    <div class="small">${esc(p.level)} · ${esc(p.resolution)} · ${esc(p.cadence)}<br>
+    단위 ${esc(p.unit)} · ${esc(p.format)} · ${esc(p.access)}${p.note ? "<br>"+esc(p.note) : ""}</div></div>`;
+}
+function renderSeries(data){
+  const series = data && data.series;
+  if(!series || !series.length){
+    $("chartTitle").textContent = (data && data.series_title) || "산출물별 시계열 변화";
+    $("chart").innerHTML=`<p class="small">${esc((data && data.series_note) || "표시할 시계열이 없습니다.")}</p>`;
+    return;
+  }
+  // The title above the chart always follows the selected product/region.
+  const title = data.series_title || "산출물별 시계열 변화";
+  const unit = data.series_unit || "";
+  const decimals = Number.isInteger(data.series_decimals) ? data.series_decimals : 2;
+  const fmt = (v) => Number(v).toFixed(decimals);
+  $("chartTitle").textContent = title;
+
+  const values = series.map(d => Number(d.value ?? d.mean));
+  const rawMin = Math.min(...values), rawMax = Math.max(...values);
+  const range = Math.max(rawMax - rawMin, Math.abs(rawMax) * 0.1, 0.001);
+  let min = rawMin - range * 0.18, max = rawMax + range * 0.18;
+  if(unit === "%"){ min = Math.max(0, min); max = Math.min(100, max); }
+  if(unit.startsWith("지수")){ min = Math.max(0, min); max = Math.min(1, max); }
+  if(min >= rawMin) min = rawMin - range * 0.05;
+  if(max <= rawMax) max = rawMax + range * 0.05;
+
+  const W=560,H=320,left=58,right=18,top=24,bottom=42;
+  const plotW=W-left-right, plotH=H-top-bottom;
+  const x = (i) => left + (series.length === 1 ? plotW/2 : i/(series.length-1)*plotW);
+  const y = (v) => top + (max-v)/(max-min)*plotH;
+  const points = values.map((v,i)=>[x(i),y(v)]);
+  const line = points.map((pt,i)=>(i===0?"M":"L")+pt[0].toFixed(1)+","+pt[1].toFixed(1)).join(" ");
+  const area = `${line} L${x(values.length-1).toFixed(1)},${(top+plotH).toFixed(1)} L${left},${(top+plotH).toFixed(1)} Z`;
+  const highIndex = values.indexOf(rawMax), lowIndex = values.indexOf(rawMin);
+
+  let grid = "";
+  for(let i=0;i<=4;i++){
+    const v=min+(max-min)*i/4, yy=y(v);
+    grid += `<line x1="${left}" y1="${yy}" x2="${W-right}" y2="${yy}" stroke="#21415f" stroke-width="1" opacity=".65"/>
+      <text x="${left-8}" y="${yy+4}" text-anchor="end" fill="#a9bfd4" font-size="11">${fmt(v)}</text>`;
+  }
+  let marks = "";
+  series.forEach((d,i)=>{
+    const v=values[i], normalized=(v-rawMin)/Math.max(rawMax-rawMin,0.001);
+    const label = i===highIndex || i===lowIndex
+      ? `<text x="${x(i)}" y="${y(v)+(i===highIndex?-11:20)}" text-anchor="middle" fill="#edf6ff" font-size="11" font-weight="700">${fmt(v)}</text>` : "";
+    marks += `<circle cx="${x(i)}" cy="${y(v)}" r="4.5" fill="${color(normalized)}" stroke="#07111f" stroke-width="1.5">
+        <title>${d.month}월 ${fmt(v)}${esc(unit)}${d.note ? " ("+esc(d.note)+")" : ""}</title></circle>${label}
+      <text x="${x(i)}" y="${H-16}" text-anchor="middle" fill="#a9bfd4" font-size="11">${d.month}월</text>`;
+  });
+
+  $("chart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)} 꺾은선 차트">
+      ${grid}
+      <path d="${area}" fill="rgba(53,196,220,.16)"></path>
+      <path d="${line}" fill="none" stroke="#35c4dc" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"></path>
+      ${marks}
+    </svg>
+    <p class="small">${esc(data.series_note || "")}</p>`;
+}
+async function ask(){
+  const message=$("message").value.trim();
+  if(!message){ $("message").focus(); return; }
+  $("send").disabled=true; $("send").textContent="실행 중…";
+  $("answer").textContent="Agent가 의도를 파악하고 도구를 실행하고 있습니다…";
+  try{
+    const res=await fetch("/api/chat",{method:"POST",headers:authHeaders({"Content-Type":"application/json"}),
+      body:JSON.stringify({message,tenant:$("tenant").value,user_id:userId,session_id:sessionId})});
+    const data=await res.json();
+    if(!res.ok || !data.ok){
+      const wait = res.headers.get("Retry-After");
+      throw new Error((data.error || `HTTP ${res.status}`) + (res.status===429 && wait ? ` (${wait}초 후 다시 시도)` : ""));
+    }
+    $("answer").classList.remove("muted"); $("answer").textContent=data.answer;
+    $("meta").innerHTML=[
+      `의도: ${data.intent}`, `산출물: ${data.series_product_name || data.primary_product?.name || ""}`, `지역: ${data.series_region || data.region.name}`,
+      `위도 ${data.region.lat[0]}–${data.region.lat[1]}°N`,
+      `경도 ${data.region.lon[0]}–${data.region.lon[1]}°E`,
+      data.quota ? `이번 분 ${data.quota.used_minute}/${data.quota.rpm}회` : "",
+      data.quota && data.quota.used_today != null ? `오늘 ${data.quota.used_today + 1}/${data.quota.daily_quota}회` : "",
+      data.data_mode === "demo" ? "데모 데이터 포함" : ""
+    ].filter(Boolean).map(x=>`<span class="tag">${esc(x)}</span>`).join("");
+    hasResult = true;
+    lastGridData = data;
+    renderSeries(data);
+    $("mapTitle").textContent = displayMapTitle(data.map_title);
+    drawEastAsiaMap($("grid"), data);
+    $("mapNote").textContent = `${data.map_note || ""} 해양 셀 비율 ${(data.stats.ocean_ratio*100).toFixed(1)}%.`;
+    $("trace").innerHTML=data.trace.map(t=>`<li><b>${esc(t.step)}</b><br><span>${esc(t.detail)}</span></li>`).join("");
+    $("products").innerHTML=data.products.map(productHtml).join("");
+    $("opendap").textContent=data.opendap_template || "산출물을 선택하면 데이터 접근 템플릿이 표시됩니다.";
+    $("citations").textContent="출처: " + (data.citations || []).join(" · ") +
+      (basemapConfig && basemapConfig.configured ? " · 배경지도: " + basemapConfig.attribution : "");
+    loadStats();
+  }catch(err){
+    $("answer").textContent="실행에 실패했습니다: " + err.message;
+  }finally{
+    $("send").disabled=false; $("send").textContent="실행";
+  }
+}
+function displayMapTitle(title){
+  const clean = String(title || "동아시아 데모 격자").replace(/^동아시아 배경지도\s*·\s*/, "");
+  return (basemapConfig && basemapConfig.configured ? "브이월드 백지도 · " : "동아시아 배경지도 · ") + clean;
+}
+async function loadStats(){
+  try{
+    const st = await (await fetch("/api/stats/summary?days=30", {headers: authHeaders()})).json();
+    const t = st.total || {};
+    const topProduct = (st.products || []).find(p=>p.product_code !== "UNKNOWN");
+    const topRegion = (st.regions || [])[0];
+    const today = (st.daily || []).slice(-1)[0];
+    $("statsPanel").innerHTML = `
+      <div class="stats-grid">
+        <div class="stat"><b>${(t.request_count||0).toLocaleString()}</b><span>최근 30일 요청</span></div>
+        <div class="stat"><b>${(t.unique_users||0).toLocaleString()}</b><span>사용자 수</span></div>
+        <div class="stat"><b>${t.success_rate ?? "-"}${t.success_rate!=null?"%":""}</b><span>성공률</span></div>
+        <div class="stat"><b>${t.avg_response_ms ?? "-"}${t.avg_response_ms!=null?"ms":""}</b><span>평균 응답</span></div>
+      </div>
+      <div class="stat-row"><span>오늘 요청</span><b>${today ? today.request_count.toLocaleString() : 0}</b></div>
+      <div class="stat-row"><span>많이 쓴 산출물</span><b>${esc(topProduct ? topProduct.product_code+" · "+topProduct.request_count+"회" : "-")}</b></div>
+      <div class="stat-row"><span>많이 본 지역</span><b>${esc(topRegion ? topRegion.region_name+" · "+topRegion.request_count+"회" : "-")}</b></div>
+      <p class="small">테이블: ${esc((st.tables||[]).join(", "))}</p>`;
+  }catch(e){
+    $("statsPanel").innerHTML='<p class="small">통계를 불러오지 못했습니다.</p>';
+  }
+}
+async function loadSideData(){
+  try{
+    basemapConfig = await (await fetch("/api/basemap/config")).json();
+    $("basemapStatus").textContent = basemapConfig.configured
+      ? `배경지도: ${basemapConfig.layer_label} 사용 중 · 로컬 타일 캐시 · 출처 ${basemapConfig.attribution}`
+      : `배경지도: 브이월드 인증키가 없어 단순 해안선으로 표시 중입니다. ${basemapConfig.setup_hint}`;
+    if(lastGridData){ $("mapTitle").textContent = displayMapTitle(lastGridData.map_title); drawEastAsiaMap($("grid"), lastGridData); }
+    if(lastDetailData) drawEastAsiaMap($("eastAsia"), lastDetailData);
+  }catch(e){ $("basemapStatus").textContent="배경지도 설정을 불러오지 못했습니다."; }
+  loadStats();
+  try{
+    const h=await (await fetch("/health")).json();
+    $("statusDot").className="dot ok";
+    $("statusText").textContent=`${h.env === "cloud" ? "서비스" : "로컬 서버"} 정상 · ${h.version}`;
+  }catch(e){
+    $("statusDot").className="dot bad"; $("statusText").textContent="서버 연결 실패";
+  }
+  try{
+    const c=await (await fetch("/api/catalog")).json();
+    $("catalog").innerHTML=c.products.map(productHtml).join("");
+  }catch(e){ $("catalog").innerHTML='<p class="small">카탈로그를 불러오지 못했습니다.</p>'; }
+  try{
+    const a=await (await fetch("/api/architecture")).json();
+    $("architecture").innerHTML=a.tiers.map(t=>`<li><b>${esc(t.name)}</b><br>${t.items.map(esc).join(" · ")}</li>`).join("");
+    $("sizing").textContent=a.sizing_note;
+  }catch(e){ $("architecture").innerHTML="<li>구조 정보를 불러오지 못했습니다.</li>"; }
+  try{
+    const g=await (await fetch("/api/demo/east-asia-grid?product=CHL&region="+encodeURIComponent("남해"))).json();
+    lastDetailData = g;
+    drawEastAsiaMap($("eastAsia"), g);
+    if(!hasResult){
+      lastGridData = g;
+      $("mapTitle").textContent = displayMapTitle(g.map_title);
+      drawEastAsiaMap($("grid"), g);
+      $("mapNote").textContent = `${g.map_note} 해양 셀 비율 ${(g.stats.ocean_ratio*100).toFixed(1)}%.`;
+    }
+    $("eastStats").textContent=`해양 셀 ${g.stats.ocean_cells.toLocaleString()} / 전체 ${g.stats.total_cells.toLocaleString()} `+
+      `(${(g.stats.ocean_ratio*100).toFixed(1)}%) · 해양 셀 평균 ${g.stats.mean_ocean_only} · 데모 합성값`;
+  }catch(e){ $("eastStats").textContent="동아시아 격자를 불러오지 못했습니다."; }
+}
+$("send").addEventListener("click", ask);
+$("refreshStats").addEventListener("click", loadStats);
+$("message").addEventListener("keydown", e=>{
+  if(e.key==="Enter" && (e.ctrlKey || e.metaKey)) ask();
+});
+document.querySelectorAll("[data-q]").forEach(btn=>btn.addEventListener("click",()=>{
+  $("message").value=btn.dataset.q; ask();
+}));
+$("apiKey").addEventListener("change", ()=>{
+  try{ const v=$("apiKey").value.trim(); if(v) sessionStorage.setItem("gk2b-api-key", v); else sessionStorage.removeItem("gk2b-api-key"); }catch(e){}
+  loadMe().then(loadStats);
+});
+loadMe().then(()=>{ if(currentKey()) $("apiKey").value = "••••••••"; });
+loadSideData();
+</script>
+</body>
+</html>

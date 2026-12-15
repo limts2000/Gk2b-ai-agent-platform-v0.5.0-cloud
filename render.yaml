@@ -1,0 +1,53 @@
+# Render Blueprint - 임시 시연용 (무료 플랜)
+# 사용: GitHub에 저장소를 올린 뒤 Render 대시보드 > New > Blueprint 에서 이 저장소를 선택.
+# 자세한 절차와 환경변수 설명은 docs/render_deploy.md 참조.
+#
+# 무료 플랜 제약: 15분 유휴 시 잠듦(재기동 약 1분), 디스크 비영속(재배포·재시작 시 SQLite 통계 초기화),
+# 단일 인스턴스. 시연·검증용이며 운영용이 아닙니다.
+services:
+  - type: web
+    name: gk2b-agent
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    region: singapore          # 한국과 가장 가까운 Render 리전 (변경 가능)
+    healthCheckPath: /healthz  # 앱의 liveness 엔드포인트
+    autoDeploy: true
+    envVars:
+      # --- 프로파일/네트워크 -------------------------------------------------
+      - key: GK2B_ENV
+        value: cloud
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT              # Dockerfile의 HEALTHCHECK(8080)와 맞추기 위해 고정
+        value: "8080"
+      - key: GK2B_TRUSTED_PROXIES  # Render 앞단 프록시 단수. 클라이언트 IP 판정에 사용(아래 문서 참조)
+        value: "1"
+      - key: GK2B_ALLOW_ANONYMOUS  # 시연: 로그인 없이 접속 허용
+        value: "true"
+      # --- 자동 생성 비밀값 ---------------------------------------------------
+      - key: GK2B_ANON_SALT    # 익명 사용자 식별용 솔트. Render가 임의값을 생성
+        generateValue: true
+      # --- 직접 입력(대시보드에서 값 지정, 저장소에는 넣지 않음) ----------------
+      - key: GK2B_API_KEYS     # 선택. python scripts/make_api_key.py 출력의 ENTRY
+        sync: false
+      - key: GK2B_ADMIN_TOKENS # 선택. 관리자 토큰의 sha256(64자 hex)
+        sync: false
+      - key: VWORLD_API_KEY    # 선택. 없으면 배경지도 타일 없이 동작
+        sync: false
+      # --- 선택 기본값 --------------------------------------------------------
+      - key: LLM_ENABLED       # 외부 LLM 서버가 없으므로 비활성(규칙 기반 폴백)
+        value: "false"
+      - key: GK2B_MAX_INFLIGHT # 512MB 무료 인스턴스에 맞춘 동시 처리 상한
+        value: "32"
+
+# 사용량 통계를 재시작 후에도 유지하려면 아래 주석을 해제하고 위 서비스의 envVars에
+#   - key: DATABASE_URL
+#     fromDatabase: { name: gk2b-db, property: connectionString }
+# 를 추가하세요. Render 무료 Postgres는 워크스페이스당 1개이며 생성 30일 후 만료됩니다.
+#
+# databases:
+#   - name: gk2b-db
+#     plan: free
+#     region: singapore
